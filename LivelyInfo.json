@@ -1,0 +1,16 @@
+{
+  "AppVersion": "2.0.0.0",
+  "Title": "Atomic Particles",
+  "Thumbnail": "thumbnail.jpg",
+  "Preview": "preview.gif",
+  "Desc": "Orbital particle system with audio reactivity and mouse interaction",
+  "Author": "",
+  "License": "MIT",
+  "Contact": "",
+  "Tags": "particles, audio, minimal",
+  "Type": "html",
+  "FileName": "index.html",
+  "Arguments": "--audio",
+  "IsAbsolutePath": false,
+  "LivelyZipVersion": "1"
+}

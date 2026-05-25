@@ -1,0 +1,15 @@
+{
+  "audioSensitivity": {
+    "type": "slider",
+    "text": "Audio Sensitivity",
+    "value": 50,
+    "min": 0,
+    "max": 100,
+    "step": 1
+  },
+  "bgColor": {
+    "type": "color",
+    "text": "Background Color",
+    "value": "#ffffff"
+  }
+}

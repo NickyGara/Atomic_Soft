@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #ffffff; }
+  #c { display: block; cursor: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const DPR = window.devicePixelRatio || 1;
+const W = () => window.innerWidth;
+const H = () => window.innerHeight;
+
+let bgColor = '#ffffff';
+let audioSensitivity = 0.5;
+
+function resize() {
+  canvas.width = W() * DPR;
+  canvas.height = H() * DPR;
+  canvas.style.width = W() + 'px';
+  canvas.style.height = H() + 'px';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(DPR, DPR);
+}
+resize();
+window.addEventListener('resize', resize);
+
+const mouse = { x: W() / 2, y: H() / 2 };
+let clickImpulse = 0;
+
+window.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+}, { passive: false });
+canvas.addEventListener('mousedown', e => {
+  e.preventDefault();
+  if (e.button === 0) clickImpulse =  1.8;
+  if (e.button === 2) clickImpulse = -1.8;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+const N           = 260;
+const SPRING      = 0.04;
+const RADIAL_DAMP = 0.18;
+const FULL_DAMP   = 0.04;
+const NOISE       = 0.06;
+const SEP_DIST    = 18;
+const SEP_FORCE   = 0.5;
+const WALL_MARGIN = 80;
+const WALL_FORCE  = 0.012;
+
+let NOISE_ACTUAL = NOISE;
+
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function len(x, y) { return Math.sqrt(x * x + y * y) || 0.0001; }
+
+const particles = Array.from({ length: N }, () => {
+  const r0 = rnd(28, 195);
+  const angle = rnd(0, Math.PI * 2);
+  return {
+    x: mouse.x + Math.cos(angle) * r0,
+    y: mouse.y + Math.sin(angle) * r0,
+    vx: rnd(-0.3, 0.3),
+    vy: rnd(-0.3, 0.3),
+    r0, fx: 0, fy: 0,
+  };
+});
+
+function getColor(dist) {
+  const t = Math.min(dist / 220, 1);
+  let r, g, b;
+  if (t < 0.5) {
+    const s = t * 2;
+    r = 215 - s * 85; g = 28 + s * 12; b = 50 + s * 125;
+  } else {
+    const s = (t - 0.5) * 2;
+    r = 130 - s * 85; g = 40 + s * 15; b = 175 + s * 50;
+  }
+  const a = 0.2 + (1 - t) * 0.8;
+  return `rgba(${r|0},${g|0},${b|0},${a.toFixed(2)})`;
+}
+
+function update() {
+  const w = W(), h = H();
+
+  for (const p of particles) { p.fx = 0; p.fy = 0; }
+
+  for (let i = 0; i < N; i++) {
+    for (let j = i + 1; j < N; j++) {
+      const a = particles[i], b = particles[j];
+      const dx = a.x - b.x, dy = a.y - b.y;
+      const d = len(dx, dy);
+      if (d < SEP_DIST) {
+        const f = SEP_FORCE * (1 - d / SEP_DIST) / d;
+        const fx = dx * f, fy = dy * f;
+        a.fx += fx; a.fy += fy;
+        b.fx -= fx; b.fy -= fy;
+      }
+    }
+  }
+
+  for (const p of particles) {
+    const dx   = mouse.x - p.x;
+    const dy   = mouse.y - p.y;
+    const dist = len(dx, dy);
+    const rx   = dx / dist, ry = dy / dist;
+
+    const springF = SPRING * (dist - p.r0);
+    p.vx += springF * rx + p.fx;
+    p.vy += springF * ry + p.fy;
+
+    if (clickImpulse !== 0) {
+      const falloff = Math.min(1, 120 / dist);
+      p.vx -= rx * clickImpulse * falloff;
+      p.vy -= ry * clickImpulse * falloff;
+    }
+
+    const radialV = p.vx * rx + p.vy * ry;
+    p.vx -= RADIAL_DAMP * radialV * rx;
+    p.vy -= RADIAL_DAMP * radialV * ry;
+
+    p.vx = p.vx * (1 - FULL_DAMP) + (Math.random() - 0.5) * NOISE_ACTUAL;
+    p.vy = p.vy * (1 - FULL_DAMP) + (Math.random() - 0.5) * NOISE_ACTUAL;
+
+    if (p.x < WALL_MARGIN)       p.vx += (WALL_MARGIN - p.x)       * WALL_FORCE;
+    if (p.x > w - WALL_MARGIN)   p.vx -= (p.x - (w - WALL_MARGIN)) * WALL_FORCE;
+    if (p.y < WALL_MARGIN)       p.vy += (WALL_MARGIN - p.y)       * WALL_FORCE;
+    if (p.y > h - WALL_MARGIN)   p.vy -= (p.y - (h - WALL_MARGIN)) * WALL_FORCE;
+
+    p.x += p.vx;
+    p.y += p.vy;
+  }
+
+  clickImpulse = 0;
+}
+
+function draw() {
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, W(), H());
+
+  ctx.beginPath();
+  ctx.arc(mouse.x, mouse.y, 3, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(180,40,60,0.5)';
+  ctx.fill();
+
+  for (const p of particles) {
+    const dx    = p.x - mouse.x, dy = p.y - mouse.y;
+    const dist  = len(dx, dy);
+    const angle = Math.atan2(p.vy, p.vx);
+    const speed = len(p.vx, p.vy);
+    const pw    = 1.8 + speed * 0.9;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = getColor(dist);
+    ctx.fillRect(-pw / 2, -0.9, pw, 1.8);
+    ctx.restore();
+  }
+}
+
+let animFrameId = null;
+
+function loop() {
+  update();
+  draw();
+  animFrameId = requestAnimationFrame(loop);
+}
+animFrameId = requestAnimationFrame(loop);
+
+function livelyAudioListener(audioArray) {
+  const bassEnergy = (audioArray[0] + audioArray[1] + audioArray[2] +
+                      audioArray[3] + audioArray[4] + audioArray[5]) / 6;
+
+  NOISE_ACTUAL = NOISE + bassEnergy * audioSensitivity;
+
+  if (bassEnergy > 0.15) {
+    const impulse = bassEnergy * audioSensitivity * 0.8;
+    for (const p of particles) {
+      const dx = p.x - mouse.x;
+      const dy = p.y - mouse.y;
+      const dist = len(dx, dy);
+      const rx = dx / dist, ry = dy / dist;
+      p.vx += rx * impulse;
+      p.vy += ry * impulse;
+    }
+  }
+}
+
+function livelyPropertyListener(name, val) {
+  if (name === 'particleCount') {
+    console.log('particleCount change requires wallpaper restart to take effect');
+  } else if (name === 'audioSensitivity') {
+    audioSensitivity = val / 100;
+  } else if (name === 'bgColor') {
+    bgColor = val;
+    document.body.style.background = val;
+  }
+}
+
+function livelyWallpaperPlaybackChanged(data) {
+  if (data.IsPaused === true) {
+    if (animFrameId !== null) {
+      cancelAnimationFrame(animFrameId);
+      animFrameId = null;
+    }
+  } else {
+    if (animFrameId === null) {
+      animFrameId = requestAnimationFrame(loop);
+    }
+  }
+}
+</script>
+</body>
+</html>
